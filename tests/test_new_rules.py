@@ -44,8 +44,18 @@ def rules_in(line: str, path: str = "app.py") -> list[str]:
         (f"POSTMAN = '{'PM' + 'AK-' + r(24, HEX) + '-' + r(34, HEX)}'", "postman-api-key"),
         ("AGE-SECRET-" + "KEY-1" + r(58, "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L"), "age-secret-key"),
         (f"runner_token = '{'gl' + 'rt-' + r(20)}'", "gitlab-token"),
-        ("SLACK_APP = '" + "xa" + "pp-1-" + r(11, string.ascii_uppercase) + "-" + r(13, string.digits) + "-"
-         + r(64, HEX) + "'", "slack-token"),  # fmt: skip
+        (
+            "SLACK_APP = '"
+            + "xa"
+            + "pp-1-"
+            + r(11, string.ascii_uppercase)
+            + "-"
+            + r(13, string.digits)
+            + "-"
+            + r(64, HEX)
+            + "'",
+            "slack-token",
+        ),  # fmt: skip
         ("PuTTY-User-" + "Key-File-3: ssh-ed25519", "private-key"),
         (f"admin:{'$2b' + '$12$' + r(53, ALNUM + './')}", "password-hash"),
         (f"root:{'$6' + '$' + r(16, ALNUM + './') + '$' + r(86, ALNUM + './')}:19000:0:99999:7:::", "password-hash"),

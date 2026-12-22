@@ -32,7 +32,7 @@ class Severity(IntEnum):
 # Valores de ejemplo que aparecen en documentación y plantillas.
 PLACEHOLDERS = (
     "example", "xxxx", "changeme", "change_me", "your_", "your-", "${", "{{",
-    "dummy", "placeholder", "password", "passwd", "contraseña", "...", "…",
+    "dummy", "placeholder", "password", "passwd", "contraseña", "...", "…", "put your unique",
 )  # fmt: skip
 # <tu-clave-aquí> o {db_password}: el hueco de una plantilla. Un "<" o unas llaves sueltas no
 # bastan: las contraseñas generadas llevan símbolos, y antes "k9<3Jd8#mQz" se daba por ejemplo.
@@ -168,7 +168,7 @@ RULES = [
         re.IGNORECASE,
         fake_check="secret",
     ),
-    _rule("github-token", "Token de GitHub", Severity.CRITICAL, r"\b(gh[pousr]_[A-Za-z0-9]{36})\b"),
+    _rule("github-token", "Token de GitHub", Severity.CRITICAL, r"\b(gh[pousr]_[A-Za-z0-9]{36,})\b"),
     _rule(
         "github-fine-grained-token",
         "Token de GitHub (fine-grained)",
@@ -381,11 +381,93 @@ RULES = [
         needle="://",
         min_entropy=2.5,
     ),
+    # Los secretos de WordPress y de PHP, en un define(). Las claves de las sesiones
+    # (AUTH_KEY, NONCE_SALT...) llevan espacios y símbolos; con ellas se falsifica la cookie del administrador.
+    _rule(
+        "php-define",
+        "Contraseña o clave en un define() de PHP",
+        Severity.HIGH,
+        r"\bdefine\s*\(\s*[\"']\w*(?:PASSWORD|PASSWD|PWD|PASS|SECRET|API_?KEY|TOKEN|AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|"
+        r"_SALT)\w*[\"']\s*,\s*(?:\"([^\"\n]{6,})\"|'([^'\n]{6,})')",
+        re.IGNORECASE,
+        fake_check="secret",
+        min_entropy=2.5,
+        needle="define",
+    ),
+    _rule(
+        "db-connect-password",
+        "Contraseña de la base de datos en el código",
+        Severity.HIGH,
+        # mysqli_connect(servidor, usuario, clave) y new PDO(dsn, usuario, clave)
+        r"(?:\bmysqli?_connect|\bnew\s+(?:mysqli|PDO))\s*\(\s*(?:[\"'][^\"'\n]*[\"']|[^,\"'\n]+),\s*"
+        r"(?:[\"'][^\"'\n]*[\"']|[^,\"'\n]+),\s*[\"']([^\"'\n]{4,})[\"']",
+        re.IGNORECASE,
+        fake_check="secret",
+        min_entropy=1.5,
+    ),
+    _rule(
+        "powershell-securestring",
+        "Contraseña en claro en un script de PowerShell",
+        Severity.HIGH,
+        r"ConvertTo-SecureString\s+(?:-(?:String|AsPlainText|Force)\s+)*[\"']([^\"'\n$]{4,})[\"'][^\n]*?(?:-AsPlainText|-Force|$)",
+        re.IGNORECASE,
+        fake_check="secret",
+        min_entropy=1.5,
+    ),
+    _rule(
+        "windows-net-user",
+        "Contraseña en un «net user»",
+        Severity.HIGH,
+        r"\bnet\s+user\s+[\"']?[\w.@-]+[\"']?\s+[\"']?([^\s\"'/*<%$][^\s\"']{3,})[\"']?(?=\s|$)",
+        re.IGNORECASE,
+        fake_check="secret",
+        min_entropy=2.0,
+    ),
+    _rule(
+        "cisco-password",
+        "Contraseña en una configuración de Cisco",
+        Severity.HIGH,
+        # en claro (sin número o con un 0) y las de tipo 7, que se descifran al momento
+        r"^\s*(?:username\s+\S+\s+(?:privilege\s+\d+\s+)?|enable\s+)(?:password|secret)\s+"
+        r"(?:0\s+([^\s\"']{4,})|7\s+([0-9A-Fa-f]{6,})|(?![0-9]\s)([^\s\"'=:]{4,}))\s*$",
+        fake_check="secret",
+        min_entropy=1.5,
+    ),
+    _rule("openrouter-api-key", "Clave de API de OpenRouter", Severity.HIGH, r"\b(sk-or-v1-[a-f0-9]{64})\b"),
+    _rule("perplexity-api-key", "Clave de API de Perplexity", Severity.HIGH, r"\b(pplx-[A-Za-z0-9]{48})\b"),
+    _rule(
+        "supabase-token", "Clave de Supabase", Severity.CRITICAL, r"\b(sbp_[a-f0-9]{40}|sb_secret_[A-Za-z0-9_-]{20,})\b"
+    ),
+    _rule("netlify-token", "Token de Netlify", Severity.HIGH, r"\b(nfp_[A-Za-z0-9]{36,})\b"),
+    _rule("atlassian-token", "Token de Atlassian (Jira, Confluence)", Severity.HIGH, r"\b(ATATT3[A-Za-z0-9_=-]{100,})"),
+    _rule("airtable-token", "Token de Airtable", Severity.HIGH, r"\b(pat[A-Za-z0-9]{14}\.[a-f0-9]{64})\b"),
+    _rule("brevo-api-key", "Clave de API de Brevo", Severity.HIGH, r"\b(xkeysib-[a-f0-9]{64}-[A-Za-z0-9]{16})\b"),
+    _rule("mailchimp-api-key", "Clave de API de Mailchimp", Severity.HIGH, r"\b([a-f0-9]{32}-us\d{1,2})\b"),
+    _rule("rubygems-token", "Token de RubyGems", Severity.HIGH, r"\b(rubygems_[a-f0-9]{48})\b"),
+    _rule(
+        "planetscale-token",
+        "Contraseña o token de PlanetScale",
+        Severity.HIGH,
+        r"\b(pscale_(?:tkn|pw|oauth)_[\w.=-]{32,})",
+    ),
+    _rule(
+        "terraform-cloud-token",
+        "Token de Terraform Cloud",
+        Severity.CRITICAL,
+        r"\b([A-Za-z0-9]{14}\.atlasv1\.[\w=-]{60,})",
+    ),
+    _rule(
+        "discord-bot-token",
+        "Token de bot de Discord",
+        Severity.CRITICAL,
+        r"(?<![\w.-])([MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40})(?![\w.-])",
+    ),
     _rule(
         "generic-secret",
         "Posible contraseña o clave en el código",
         Severity.MEDIUM,
-        SECRET_NAME + r"[\"']?\s*[:=]\s*[\"']([^\"'\s]{8,})[\"']",
+        # (la barra, por los cuadernos de Jupyter y el código metido en un JSON: "clave = \\"...\\"")
+        SECRET_NAME + r"\\?[\"']?\s*[:=]\s*\\?[\"']([^\"'\s]{8,}?)\\?[\"']",
         re.IGNORECASE,
         fake_check="secret",
         min_entropy=3.5,

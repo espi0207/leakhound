@@ -24,7 +24,7 @@ INLINE_IGNORE = "leakhound:ignore"
 # Reglas genéricas: si en la misma línea ya ha saltado una concreta, sobran.
 GENERIC = {
     "generic-secret", "generic-secret-config", "url-password", "url-query-password", "xml-secret",
-    "authorization-header", "cli-password",
+    "authorization-header", "cli-password", "php-define", "powershell-securestring",
 }  # fmt: skip
 # Las únicas reglas en las que se enseña el dominio (el resto de la URL es el secreto).
 WEBHOOKS = {"slack-webhook", "discord-webhook"}
