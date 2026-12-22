@@ -180,8 +180,16 @@ Hugging Face, DigitalOcean, Docker Hub, Shopify, Databricks, Grafana, New Relic 
 Postman, webhooks de Slack y Discord, tokens de bots de Telegram, claves de Stripe (y sus
 secretos de webhook), Google (también el secreto de OAuth), SendGrid, Mailgun, Twilio,
 OpenAI, Anthropic, Groq, xAI y Replicate, Tailscale, HashiCorp Vault, Doppler, Heroku,
-Pulumi, Sentry, Linear, Notion y Figma, claves privadas de WireGuard, y JWT. Además, hashes de contraseñas (bcrypt y los de `/etc/shadow`),
-que no sirven para entrar tal cual pero se pueden intentar romper sin conexión,
+Pulumi, Sentry, Linear, Notion y Figma, OpenRouter, Perplexity, Supabase, Netlify,
+Atlassian, Airtable, Brevo, Mailchimp, RubyGems, PlanetScale, Terraform Cloud y los bots
+de Discord, claves privadas de WireGuard, y JWT.
+
+Contraseñas escritas donde suelen acabar en una web o en una red pequeña: el `define()` de
+PHP (el `wp-config.php` de WordPress, con sus claves de sesión), `mysqli_connect(...)` y
+`new PDO(...)`, `ConvertTo-SecureString "..." -AsPlainText` y `net user` en scripts de
+Windows, y configuraciones de Cisco (en claro y las de tipo 7, que se descifran al momento).
+
+Además, hashes de contraseñas (bcrypt y los de `/etc/shadow`), que no sirven para entrar tal cual pero se pueden intentar romper sin conexión,
 contraseñas en un `.netrc`, tokens escritos en una cabecera `Authorization: Bearer ...`
 (en el código o en un `curl` de un script) y contraseñas en una línea de órdenes
 (`mysqldump --password=...`, `sshpass -p ...`).
