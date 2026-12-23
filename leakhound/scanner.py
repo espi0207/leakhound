@@ -137,7 +137,7 @@ class Ignore:
     @classmethod
     def load(cls, root: Path) -> Ignore:
         file = root / IGNORE_FILE
-        if not file.is_file():
+        if not os.path.isfile(file):  # y no file.is_file(): ver project_root
             return cls()
         fingerprints, paths = set(), []
         for raw in file.read_text(encoding="utf-8").splitlines():
@@ -216,7 +216,8 @@ def project_root(path: Path) -> Path:
     """
     start = path if path.is_dir() else path.parent
     for folder in (start, *start.parents):
-        if (folder / ".git").exists():
+        # os.path y no Path: sin permiso para entrar, Path da un error (hasta Python 3.13).
+        if os.path.exists(folder / ".git"):
             return folder
     return start
 
@@ -226,7 +227,7 @@ def _files_to_scan(root: Path, onerror: Callable[[OSError], None]) -> Iterator[P
     # .git no se recorre, pero su config sí se mira: ahí se queda el token cuando se clona con
     # https://usuario:token@github.com/..., y viaja con la carpeta si se copia o se sube a un servidor.
     git_config = root / ".git" / "config"
-    if root.is_dir() and git_config.is_file() and not git_config.is_symlink():
+    if root.is_dir() and os.path.isfile(git_config) and not os.path.islink(git_config):
         yield git_config
 
 
