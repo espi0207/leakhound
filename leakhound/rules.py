@@ -38,6 +38,9 @@ PLACEHOLDERS = (
 # bastan: las contraseñas generadas llevan símbolos, y antes "k9<3Jd8#mQz" se daba por ejemplo.
 TEMPLATE_SLOT = re.compile(r"<[^<>]{2,}>|\{\s*[A-Za-z_][\w.\[\]'\"(), :+*/-]*\}")
 
+# Dice dónde está el secreto (Vault, 1Password, AWS, Docker...), que es justo lo que hay que hacer.
+REFERENCE = re.compile(r"(?:vault:|ref\+|op://|arn:aws:|projects/[^/]+/secrets/|/run/secrets/)", re.IGNORECASE)
+
 
 def entropy(text: str) -> float:
     """Entropía de Shannon en bits por carácter. Una palabra ronda 2-3; un token aleatorio, 4 o más."""
@@ -49,7 +52,7 @@ def entropy(text: str) -> float:
 
 def looks_like_placeholder(value: str) -> bool:
     low = value.lower()
-    if any(p in low for p in PLACEHOLDERS) or len(set(value)) <= 3:
+    if any(p in low for p in PLACEHOLDERS) or len(set(value)) <= 3 or REFERENCE.match(value):
         return True
     # {variable} de un f-string o <hueco> de una plantilla: es código o documentación, no un secreto
     return bool(TEMPLATE_SLOT.search(value))
@@ -134,10 +137,20 @@ def _rule(id, title, severity, regex, flags=0, **kw) -> Rule:
 
 # Nombres de variable que suelen guardar un secreto, con lo que lleven delante:
 # DB_PASSWORD, dbPassword, SECRET_KEY, stripe_api_key...
+# Los topes ({0,64}, {8,2048}...) no sobran: sin ellos, una línea larguísima hecha a propósito cuelga el análisis.
 SECRET_NAME = (
     r"\b[\w.-]{0,64}?(?:password|passwd|pwd|secret|secret_?key|api_?key|apikey|"
     r"auth_?token|access_?token|refresh_?token|client_?secret|token)\b"
 )
+# Nombres que solo pueden ser la contraseña de un servicio: los de las imágenes de Docker, Django, Terraform...
+# Con ellos no hace falta que el valor parezca aleatorio, y así se ven las que inventa una persona ("Tardor-2026x").
+SERVICE_PASSWORD_NAME = (
+    r"(?<![A-Za-z0-9])(?:[A-Za-z0-9]{1,24}_){0,3}?(?:(?:mysql|mariadb|postgres|pg|mssql|sa|sql|redis|rabbitmq|mongo|db|database|smtp|"
+    r"mail|email|email_host|ldap|bind|admin|administrator|administrator_login|root|ftp|ssh|sftp|vpn|wifi|"
+    r"initdb_root|default)_?(?:password|passwd|pass|pwd))"
+)
+# Con al menos una letra y un número, y sin nada que huela a código, a una plantilla o a una ruta.
+HUMAN_PASSWORD = r"(?=[^\s\"']{0,63}[A-Za-z])(?=[^\s\"']{0,63}\d)[^\s\"'$%{}<>()\[\]`,;\\/]{8,64}"
 # Archivos de configuración, donde los valores van muchas veces sin comillas.
 CONFIG_FILES = (
     ".env", ".env.*", "*.env", "*.ini", "*.cfg", "*.conf", "*.properties", "*.yml", "*.yaml",
@@ -314,7 +327,11 @@ RULES = [
         "Contraseña en una línea de órdenes",
         Severity.HIGH,
         # mysqldump --password=..., sshpass -p ...: quedan en el script y, al ejecutarse, a la vista en `ps`
-        r"(?:--password|--passwd|\bsshpass\s+-p)(?:=|\s+)[\"']?([^\s\"'$%`<{-][^\s\"']{5,})",
+        r"(?:--password|--passwd|\bsshpass\s+-p)(?:=|\s+)[\"']?([^\s\"'$%`<{-][^\s\"']{5,})"
+        # Con tope de 200 caracteres: sin él, una línea con miles de "curl" atascaba el análisis.
+        # mysql -u root -pCLAVE (pegada: con un espacio la pregunta) y curl -u usuario:CLAVE
+        r"|\bmysql(?:dump|admin|import)?\s(?:[^\n|;&]{0,200}?\s)?-p[\"']?([^\s\"'$%`<{][^\s\"'$`]{5,})"
+        r"|\bcurl\s(?:[^\n|;]{0,200}?\s)?(?:-u|--user)[\s=]{1,4}[\"']?[^\s:\"'$]+:([^\s\"'$%`<{][^\s\"'$`]{5,})",
         fake_check="secret",
         min_entropy=3.0,
     ),
@@ -324,6 +341,7 @@ RULES = [
         Severity.LOW,  # no sirve para entrar tal cual, pero una contraseña débil sale en minutos
         # bcrypt ($2b$12$...), sha512crypt y sha256crypt ($6$, $5$, los de /etc/shadow) y yescrypt ($y$)
         r"(\$2[aby]?\$\d{2}\$[./A-Za-z0-9]{53}"
+        r"|\$apr1\$[./A-Za-z0-9]{1,8}\$[./A-Za-z0-9]{22}"  # el de .htpasswd de Apache
         r"|\$[56]\$(?:rounds=\d+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{43,86}"
         r"|\$y\$[./A-Za-z0-9]+\$[./A-Za-z0-9]{1,64}\$[./A-Za-z0-9]{43})(?![./A-Za-z0-9])",
         needle="$",
@@ -333,7 +351,8 @@ RULES = [
         "Contraseña en una cadena de conexión",
         Severity.HIGH,
         # las de .NET y ODBC: Server=...;User Id=...;Password=...;
-        r"\b(?:Server|Data Source|Host|Address)\s*=[^;\"'\n]+;[^\"'\n]*?\b(?:Password|Pwd)\s*=\s*([^;\"'`\s]{4,})",
+        r"\b(?:Server|Data Source|Host|Address)\s*=[^;\"'\n]{1,500};[^\"'\n]{0,1000}?"
+        r"\b(?:Password|Pwd)\s*=\s*([^;\"'`\s]{4,})",
         re.IGNORECASE,
         fake_check="secret",
     ),
@@ -363,6 +382,22 @@ RULES = [
         r"\bpassword\s+(\S{4,})",
         fake_check="secret",
         files=(".netrc", "_netrc"),
+    ),
+    _rule(
+        "pgpass-password",
+        "Contraseña en .pgpass (PostgreSQL)",
+        Severity.HIGH,
+        r"^[^#:\s][^:\s]*:(?:\d+|\*):[^:\s]+:[^:\s]+:(\S{4,})\s*$",
+        fake_check="secret",
+        files=(".pgpass", "pgpass.conf"),
+    ),
+    _rule(
+        "unattend-password",
+        "Contraseña en una instalación desatendida de Windows",
+        Severity.HIGH,  # aunque ponga PlainText=false: eso es solo base64
+        r"<Value>([^<\s*]{4,})</Value>",
+        re.IGNORECASE,
+        files=("unattend*.xml", "autounattend*.xml", "sysprep*.xml"),
     ),
     _rule(
         "jwt",
@@ -399,8 +434,8 @@ RULES = [
         "Contraseña de la base de datos en el código",
         Severity.HIGH,
         # mysqli_connect(servidor, usuario, clave) y new PDO(dsn, usuario, clave)
-        r"(?:\bmysqli?_connect|\bnew\s+(?:mysqli|PDO))\s*\(\s*(?:[\"'][^\"'\n]*[\"']|[^,\"'\n]+),\s*"
-        r"(?:[\"'][^\"'\n]*[\"']|[^,\"'\n]+),\s*[\"']([^\"'\n]{4,})[\"']",
+        r"(?:\bmysqli?_connect|\bnew\s+(?:mysqli|PDO))\s*\(\s*(?:[\"'][^\"'\n]{0,500}[\"']|[^,\"'\n]{1,500}),\s*"
+        r"(?:[\"'][^\"'\n]{0,500}[\"']|[^,\"'\n]{1,500}),\s*[\"']([^\"'\n]{4,})[\"']",
         re.IGNORECASE,
         fake_check="secret",
         min_entropy=1.5,
@@ -476,10 +511,31 @@ RULES = [
         "generic-secret-config",
         "Posible contraseña o clave en la configuración",
         Severity.MEDIUM,
-        SECRET_NAME + r"\s*[:=]\s*([^\s\"'#]{8,})\s*(?:#.*)?$",
+        SECRET_NAME + r"\s*[:=]\s*([^\s\"'#]{8,2048})\s*(?:#.*)?$",
         re.IGNORECASE,
         fake_check="secret",
         min_entropy=3.5,
+        files=CONFIG_FILES,
+    ),
+    _rule(
+        "service-password",
+        "Contraseña de un servicio en el código",
+        Severity.MEDIUM,
+        # "db_password": "...", y también "MYSQL_PASSWORD=..." entero entre comillas (docker run -e)
+        SERVICE_PASSWORD_NAME + r"(?:\\?[\"']?\s*[:=]\s*\\?[\"'](" + HUMAN_PASSWORD + r")\\?[\"']"
+        r"|=(" + HUMAN_PASSWORD + r")[\"'])",
+        re.IGNORECASE,
+        fake_check="secret",
+        min_entropy=2.5,
+    ),
+    _rule(
+        "service-password-config",
+        "Contraseña de un servicio en la configuración",
+        Severity.MEDIUM,
+        SERVICE_PASSWORD_NAME + r"\s*[:=]\s*(" + HUMAN_PASSWORD + r")\s*(?:#.*)?$",
+        re.IGNORECASE,
+        fake_check="secret",
+        min_entropy=2.5,
         files=CONFIG_FILES,
     ),
 ]

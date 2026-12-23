@@ -26,6 +26,9 @@ GENERIC = {
     "generic-secret", "generic-secret-config", "url-password", "url-query-password", "xml-secret",
     "authorization-header", "cli-password", "php-define", "powershell-securestring",
 }  # fmt: skip
+# Estas solo cuentan si no ha saltado ninguna otra con el mismo texto. Así, lo que ya veía la regla general
+# conserva su huella y no vuelve a salir a quien lo tenga en .leakhound-ignore.
+LAST_RESORT = {"service-password", "service-password-config"}
 # Las únicas reglas en las que se enseña el dominio (el resto de la URL es el secreto).
 WEBHOOKS = {"slack-webhook", "discord-webhook"}
 
@@ -83,12 +86,16 @@ def scan_line(line: str, path: str = "", rules: Iterable[Rule] = RULES) -> list[
     if INLINE_IGNORE in line:
         return []
     hits = [(rule, col, secret) for rule in rules if rule.applies_to(path) for col, secret in rule.find(line)]
-    specific = [secret for rule, _, secret in hits if rule.id not in GENERIC]
-    return [
-        (rule, col, secret)
-        for rule, col, secret in hits
-        if rule.id not in GENERIC or not any(s in secret or secret in s for s in specific)
-    ]
+    specific = [secret for rule, _, secret in hits if rule.id not in GENERIC | LAST_RESORT]
+    others = [secret for rule, _, secret in hits if rule.id not in LAST_RESORT]
+    kept, seen = [], set()
+    for rule, col, secret in hits:
+        rivals = others if rule.id in LAST_RESORT else specific if rule.id in GENERIC else []
+        if any(s in secret or secret in s for s in rivals) or (rule.id in LAST_RESORT and secret in seen):
+            continue
+        kept.append((rule, col, secret))
+        seen.add(secret)
+    return kept
 
 
 # Una línea del cuerpo de una clave (base64 en PEM, OpenSSH y PuTTY).

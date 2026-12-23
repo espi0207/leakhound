@@ -199,6 +199,10 @@ cuando se clona con `https://usuario:token@github.com/...`, y viaja con la carpe
 copia o se sube a un servidor. Y lee los archivos en UTF-16, que es como escribe
 PowerShell 5 con `>`.
 
+También las contraseñas que inventa una persona (`Verano-2026`), que no parecen aleatorias: se buscan donde el nombre
+solo puede ser una contraseña (`MYSQL_ROOT_PASSWORD`, `admin_password`, `EMAIL_HOST_PASSWORD`...), en `.pgpass`, en
+`mysqldump -p...`, en `curl -u` y en las instalaciones desatendidas de Windows (`unattend.xml`).
+
 Y unas reglas genéricas: contraseñas dentro de URLs (`postgres://app:xxx@db/...` o
 `?password=...`), en cadenas de conexión de .NET y ODBC (`Server=...;Password=...`),
 en etiquetas XML (`<dbPassword>...</dbPassword>`) y asignaciones del tipo
