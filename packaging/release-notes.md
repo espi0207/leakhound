@@ -13,3 +13,6 @@ avisa:
   ve a *Ajustes del Sistema > Privacidad y seguridad*, baja hasta el aviso de leakhound y
   pulsa *Abrir igualmente*.
 - **Linux**: `sudo apt install ./leakhound-linux.deb`
+
+Cada instalador lleva un certificado firmado por GitHub de que sale de este código. Para comprobarlo, con
+[GitHub CLI](https://cli.github.com) 2.49 o posterior: `gh attestation verify <archivo> -R espi0207/leakhound`

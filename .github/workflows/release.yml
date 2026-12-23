@@ -20,6 +20,8 @@ on:
 
 permissions:
   contents: write # para crear la release
+  id-token: write # para firmar de dónde salen los instaladores
+  attestations: write
 
 jobs:
   windows:
@@ -114,6 +116,12 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Certificado firmado de que los instaladores salen de este repositorio. Se comprueba con:
+      # gh attestation verify <archivo> -R espi0207/leakhound
+      - name: Certificar el origen
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/*
       - name: Publicar en Releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -127,3 +135,4 @@ jobs:
             gh release delete "$tag" --cleanup-tag --yes 2>/dev/null || true
           fi
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "leakhound $tag" --notes-file packaging/release-notes.md
+          for f in dist/*; do gh attestation verify "$f" -R "$GITHUB_REPOSITORY"; done
