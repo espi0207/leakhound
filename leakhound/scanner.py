@@ -6,7 +6,7 @@ import fnmatch
 import hashlib
 import os
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -196,11 +196,12 @@ def read_text_file(path: Path, errors: list | None = None, skipped: list | None 
     return data.decode("utf-16" if utf16 else "utf-8", errors="replace")
 
 
-def iter_files(root: Path) -> Iterator[Path]:
+def iter_files(root: Path, onerror: Callable[[OSError], None] | None = None) -> Iterator[Path]:
+    """Los archivos que hay que mirar. Las carpetas que no se pueden abrir van a `onerror`."""
     if root.is_file():
         yield root
         return
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         for name in sorted(filenames):
             path = Path(dirpath, name)
@@ -220,8 +221,8 @@ def project_root(path: Path) -> Path:
     return start
 
 
-def _files_to_scan(root: Path) -> Iterator[Path]:
-    yield from iter_files(root)
+def _files_to_scan(root: Path, onerror: Callable[[OSError], None]) -> Iterator[Path]:
+    yield from iter_files(root, onerror)
     # .git no se recorre, pero su config sí se mira: ahí se queda el token cuando se clona con
     # https://usuario:token@github.com/..., y viaja con la carpeta si se copia o se sube a un servidor.
     git_config = root / ".git" / "config"
@@ -234,13 +235,19 @@ def scan_path(
 ) -> list[Finding]:
     """Escanea un archivo o un directorio entero.
 
-    Los que no se pueden leer van a `errors` y los de texto demasiado grandes, a `skipped`.
+    Los que no se pueden leer (archivos y carpetas) van a `errors` y los de texto demasiado grandes, a `skipped`.
     """
     root = Path(root).resolve()
     base = project_root(root)
     ignore = ignore if ignore is not None else Ignore.load(base)
     findings = []
-    for path in _files_to_scan(root):
+
+    def closed(exc: OSError) -> None:
+        rel = Path(exc.filename).relative_to(base).as_posix()
+        if errors is not None and not ignore.skips_path(rel):
+            errors.append((f"{rel}/", exc.strerror or str(exc)))
+
+    for path in _files_to_scan(root, closed):
         rel = path.relative_to(base).as_posix()
         if rel == IGNORE_FILE or ignore.skips_path(rel):
             continue

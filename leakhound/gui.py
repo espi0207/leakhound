@@ -16,7 +16,7 @@ import sys
 import tempfile
 import threading
 import tkinter as tk
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
@@ -41,19 +41,30 @@ class Result:
     findings: list[Finding]
     base: Path  # las rutas de los hallazgos son relativas a esta carpeta
     history: bool
+    unread: list[str] = field(default_factory=list)  # lo que no se ha podido mirar, con el motivo
 
 
 def search(folder: Path, history: bool) -> Result:
     """Lo que hay ahora en la carpeta y, si se pide, lo que ha pasado por git. Un secreto
     que todavía no se ha llegado a hacer commit solo sale en lo primero, así que se juntan."""
+    unread: list = []
     if not history:
         # Las rutas salen relativas a la raíz del proyecto (src/config.py), no a la carpeta elegida.
-        return Result(scan_path(folder), project_root(Path(folder).resolve()), False)
+        found = scan_path(folder, errors=unread, skipped=unread)
+        return Result(found, project_root(Path(folder).resolve()), False, [f"{p} ({why})" for p, why in unread])
     root = repo_root(folder)
     found = scan_history(root)
     seen = {(f.rule.id, f.secret, f.path) for f in found}
-    found += [f for f in scan_path(root) if (f.rule.id, f.secret, f.path) not in seen]
-    return Result(found, root, True)
+    found += [f for f in scan_path(root, errors=unread, skipped=unread) if (f.rule.id, f.secret, f.path) not in seen]
+    return Result(found, root, True, [f"{p} ({why})" for p, why in unread])
+
+
+def unread_text(unread: list[str]) -> str:
+    """Lo que se ha quedado sin mirar, en una línea: los tres primeros y cuántos más."""
+    if not unread:
+        return ""
+    more = f" y {len(unread) - 3} más" if len(unread) > 3 else ""
+    return f"Sin mirar: {', '.join(unread[:3])}{more}"
 
 
 def status_of(finding: Finding, history: bool) -> str:
@@ -218,9 +229,10 @@ class App:
             self.tree.selection_set(first)
             self.tree.focus(first)
         else:
-            self.summary.config(text=f"Sin secretos en {where}.")
+            rest = " que se ha podido mirar" if result.unread else ""
+            self.summary.config(text=f"Sin secretos en {where}{rest}.")
             self.show_detail()
-        self.status.config(text="")
+        self.status.config(text=unread_text(result.unread))
         self.update_buttons()
 
     def selected(self) -> Finding | None:

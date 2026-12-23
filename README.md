@@ -102,7 +102,7 @@ leakhound rules                     # lista de reglas
 
 `--format json` o `--format sarif` cambian la salida, y `-o archivo` la guarda. Sale
 con código 1 si encuentra algo, 0 si no y 2 si hay un error (también si algún archivo
-no se ha podido leer: un análisis a medias no da el código por bueno).
+o carpeta no se ha podido leer: un análisis a medias no da el código por bueno).
 
 ### Solo lo nuevo, con `--baseline`
 
